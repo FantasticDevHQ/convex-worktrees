@@ -39,7 +39,17 @@ async function fixture(t: TestContext) {
 }
 const service=()=>({command:[process.execPath,"scripts/example/service.mts"],readiness:{command:[process.execPath,"scripts/example/ready.mts"],timeoutMs:3000}});
 const alive=(pid: number)=>{try{process.kill(pid,0);return true}catch{return false}};
-async function gone(pid: number) {for(let i=0;i<100&&alive(pid);i++)await pause(30);assert.equal(alive(pid),false);}
+// CPW-349: poll until a condition holds, bounded by a deadline rather than an iteration count, so
+// a loaded machine (slow process start and signal delivery) waits longer but a real hang still fails.
+const SETTLE_MS=15000;
+async function until(check: () => boolean | Promise<boolean>, ms=SETTLE_MS) {
+  const deadline=Date.now()+ms;
+  while(!(await check())){if(Date.now()>deadline)return false;await pause(20);}
+  return true;
+}
+async function gone(pid: number) {await until(()=>!alive(pid));assert.equal(alive(pid),false);}
+// A readiness probe that never passes: only the supervisor's own exit or timeout handling can end it.
+const neverReady=()=>({command:[process.execPath,"-e","setInterval(()=>{},1000)"],timeoutMs:120000});
 
 test("owned-start, service-context, readiness, repeat-start, owned-stop, restart and teardown",async t=>{
   const f=await fixture(t),a=await f.root("a",{example:service()}),b=await f.root("b",{example:service()});
@@ -62,7 +72,11 @@ test("owned-start, service-context, readiness, repeat-start, owned-stop, restart
 });
 
 test("startup-failure reports service name and cleans partial startup",async t=>{
-  const f=await fixture(t),bad=service();bad.command=[process.execPath,"-e","process.exit(7)"];
+  // CPW-349: the broken service must not share the default probe. That probe waits for
+  // .worktree/ready, which `first` has already written, so under load it could pass before the
+  // broken process's exit 7 was delivered and `start` reported success. With a probe that never
+  // passes, the exit is the only thing that can settle start-up, whatever the machine load.
+  const f=await fixture(t),bad=service();bad.command=[process.execPath,"-e","process.exit(7)"];bad.readiness=neverReady();
   const root=await f.root("partial",{first:service(),broken:bad});
   const r=await f.run(root,"start","--profile","example");assert.notEqual(r.code,0);assert.match(r.output,/Service broken.*(7|failed)/);
   const status=await f.read(root,"services.json");assert.equal(status.services.broken.status,"failed");await gone(status.services.first.pid);
@@ -74,7 +88,7 @@ test("runtime-exit status reports named failure",async t=>{
   const pid=(await f.read(root,"services.json")).services.example.pid;
   await fs.writeFile(path.join(root,".worktree/crash"),"crash");await gone(pid);
   let status;
-  for(let i=0;i<100;i++){status=await f.run(root,"status");if(status.code!==0)break;await pause(20);}
+  await until(async()=>{status=await f.run(root,"status");return status.code!==0;});
   assert.ok(status);assert.notEqual(status.code,0);assert.match(status.output,/Service example failed: exit 8/);
 });
 
@@ -145,7 +159,7 @@ test("managed backend readiness precedes services and frontend with reserved-por
   result=await f.run(root,"start","--profile","example","--frontend");assert.equal(result.code,0,result.output);
   const context=JSON.parse((await fs.readFile(path.join(root,".worktree/starts"),"utf8")).trim());
   const state=await f.read(root,"local.json");assert.deepEqual(context.ports,state.ports);
-  for(let i=0;i<100;i++){try{await fs.access(path.join(root,".worktree/frontend-ready"));break}catch{await pause(20)}}
+  await until(()=>fs.access(path.join(root,".worktree/frontend-ready")).then(()=>true,()=>false));
   assert.equal(await fs.readFile(path.join(root,".worktree/frontend-ready"),"utf8"),"yes");
   result=await f.run(root,"teardown");assert.equal(result.code,0,result.output);
   await gone(context.pid);

@@ -98,11 +98,11 @@
     },
     "services.test.mts": {
       "path": "scripts/worktree/services.test.mts",
-      "sha256": "7e4ba8803605de7325ed19770f041efafcb434b52c029b3155f6be4ef4a5f091"
+      "sha256": "3c216a5494a18eba092b87718cb69ae60608761c0dd174a6091e40bf64c34d66"
     },
     "ownership.test.mts": {
       "path": "scripts/worktree/ownership.test.mts",
-      "sha256": "35c944e28d2c128fa61dd134a6641aaa1474af3a654438b8831b4e2c4943d987"
+      "sha256": "ca6548e2a54cb4a63b9872d6e550b7062276449f323786a0c37f6e2541b594d9"
     },
     "types.mts": {
       "path": "scripts/worktree/types.mts",
