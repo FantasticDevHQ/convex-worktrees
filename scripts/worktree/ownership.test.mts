@@ -113,7 +113,9 @@ esac
     const [status] = await once(child, "close");
     return { status, stdout, stderr, ms: Date.now() - started };
   };
-  return { pid: stand.pid!, run };
+  // How many times the stand-in ps ran during the last run(); run() resets it.
+  const psCalls = async () => Number((await fs.readFile(calls, "utf8").catch(() => "0")).trim());
+  return { pid: stand.pid!, run, psCalls };
 }
 
 test("an exiting supervisor with an emptied command line is not running and is never signalled", async (t) => {
@@ -135,7 +137,10 @@ test("a supervisor that removed runtime.json is treated as gone without waiting 
   const f = await fixture(t, ["Rs   [MainThread]"], { removeRuntimeOnCall: 1 });
   const stop = await f.run("stop");
   assert.equal(stop.status, 0, stop.stderr + stop.stdout);
-  assert.ok(stop.ms < 1500, `stop took ${stop.ms} ms`);
+  // CPW-349: prove it did not wait out the 2000ms grace by what it did, not how long it took. The
+  // grace loop re-runs ps every 50ms; a stop that saw the file gone after its first look ran ps once.
+  // A wall-clock bound here also counted Node start-up and failed on loaded machines.
+  assert.equal(await f.psCalls(), 1, `stop ran ps ${await f.psCalls()} times in ${stop.ms} ms`);
   assert.equal(alive(f.pid), true);
 });
 
