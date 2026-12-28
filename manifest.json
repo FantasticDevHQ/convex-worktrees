@@ -98,7 +98,7 @@
     },
     "services.test.mts": {
       "path": "scripts/worktree/services.test.mts",
-      "sha256": "3c216a5494a18eba092b87718cb69ae60608761c0dd174a6091e40bf64c34d66"
+      "sha256": "59495912fd3f6aada8b7e940c28e46fd9243091ab81d8205906311f1412a9ca1"
     },
     "ownership.test.mts": {
       "path": "scripts/worktree/ownership.test.mts",

@@ -87,9 +87,9 @@ test("runtime-exit status reports named failure",async t=>{
   assert.equal((await f.run(root,"start","--profile","example")).code,0);
   const pid=(await f.read(root,"services.json")).services.example.pid;
   await fs.writeFile(path.join(root,".worktree/crash"),"crash");await gone(pid);
-  let status;
-  await until(async()=>{status=await f.run(root,"status");return status.code!==0;});
-  assert.ok(status);assert.notEqual(status.code,0);assert.match(status.output,/Service example failed: exit 8/);
+  let status=await f.run(root,"status");
+  await until(async()=>status.code!==0||(status=await f.run(root,"status")).code!==0);
+  assert.notEqual(status.code,0);assert.match(status.output,/Service example failed: exit 8/);
 });
 
 test("readiness timeout and nonzero readiness fail with names",async t=>{
